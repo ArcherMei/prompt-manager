@@ -2,9 +2,6 @@ name: Build Windows installer
 on:
   push:
     branches: [fix/lora-catalog]
-    paths:
-      - .github/workflows/windows-installer.yml
-      - package.json
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +25,12 @@ jobs:
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $exe = Get-Item "dist-electron/Prompt Manager Setup $version.exe"
           $info = $exe.VersionInfo
-          if ($info.ProductName -cne 'Prompt Manager' -or [version]$info.ProductVersion -le [version]'0.0.7') { throw "Invalid installer identity or version" }
+          $env:SETUP_EXE = $exe.FullName
+          $env:SETUP_PRODUCT = $info.ProductName
+          $env:SETUP_VERSION = $info.ProductVersion
+          node --input-type=module -e "import {validatePackage,validateIdentity} from './electron/update-validation.js'; await validatePackage(process.env.SETUP_EXE,'win32'); validateIdentity(process.env.SETUP_PRODUCT,process.env.SETUP_VERSION,'0.0.7')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ([version]$info.ProductVersion -ne [version]$version -and [version]$info.ProductVersion -ne [version]"$version.0") { throw 'Unexpected setup version' }
           $name = "Prompt-Manager-Setup-$version.exe"
           Copy-Item -LiteralPath $exe.FullName -Destination $name
           Write-Output "$name SHA256 $((Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash)"

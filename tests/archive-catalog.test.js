@@ -18,7 +18,7 @@ async function setup(t, files) {
   const library = new Library(path.join(temporary, 'settings'));
   await library.load();
   await library.setDirectory('storage', directory);
-  return { library, directory };
+  return { library, directory: await fs.realpath(directory) };
 }
 
 test('catalog reads saved HTML titles and scores name variants without linking them', async t => {
