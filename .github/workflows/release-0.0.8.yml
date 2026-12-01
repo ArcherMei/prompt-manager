@@ -1,0 +1,26 @@
+name: Publish Prompt Manager 0.0.8
+on:
+  push:
+    branches: [release/windows-0.0.8]
+    paths: [.github/workflows/release-0.0.8.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Retrieve verified Windows build
+        run: gh run download 46613731434 --name Prompt-Manager-Windows-Setup --dir setup
+      - name: Verify and publish installer
+        shell: pwsh
+        run: |
+          $name = 'Prompt-Manager-Setup-0.0.8.exe'
+          $file = Join-Path setup $name
+          $expected = '1A29112181B49B9295DA981E17C4D1E6EF12F1C1F9B2A318E3C2C6A574532EC9'
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) { throw 'Unexpected installer SHA256' }
+          gh release create v0.0.8 $file --target 92556b9a22125d0af765c43a007b8f7fe864e429 --title 'Prompt Manager 0.0.8' --notes 'Windows x64 installer. Open 软件更新 in Prompt Manager 0.0.7 and select the downloaded EXE. This release adds a searchable LoRA model and HTML guide catalog, scored pairing suggestions and in-place links.' --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
