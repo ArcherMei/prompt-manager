@@ -1,0 +1,40 @@
+name: Build Windows installer
+on:
+  push:
+    branches: [fix/lora-catalog]
+    paths:
+      - .github/workflows/windows-installer.yml
+      - package.json
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/archive-catalog.test.js tests/update.test.js
+      - run: npm run app:build -- --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify installer for local update
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = Get-Item "dist-electron/Prompt Manager Setup $version.exe"
+          $info = $exe.VersionInfo
+          if ($info.ProductName -cne 'Prompt Manager' -or [version]$info.ProductVersion -le [version]'0.0.7') { throw "Invalid installer identity or version" }
+          $name = "Prompt-Manager-Setup-$version.exe"
+          Copy-Item -LiteralPath $exe.FullName -Destination $name
+          Write-Output "$name SHA256 $((Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Prompt-Manager-Windows-Setup
+          path: Prompt-Manager-Setup-*.exe
+          if-no-files-found: error
+          compression-level: 0
