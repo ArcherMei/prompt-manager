@@ -14,9 +14,12 @@ export function registerLibrary(getWindow, getPrompts) {
   function handle(channel, action) {
     ipcMain.handle(channel, (event, ...args) => {
       if (event.sender !== getWindow()?.webContents || event.senderFrame !== event.sender.mainFrame) return { success: false, error: '无法访问仓库' };
-      const task = queue.then(() => ready).then(() => action(...args));
+      const task = queue.then(() => ready).then(async () => {
+        const result = await action(...args);
+        return { success: true, data: await library.list(), ...result };
+      });
       queue = task.catch(() => {});
-      return task.then(async result => ({ success: true, data: await library.list(), ...result }), error => ({ success: false, error: error.message }));
+      return task.catch(error => ({ success: false, error: error.message }));
     });
   }
   handle('library-scan', async (side) => ({ inventory: await library.scanInventory(side) }));
@@ -67,7 +70,7 @@ export function registerLibrary(getWindow, getPrompts) {
     if (result.canceled) return { canceled: true };
     await library.importArchive(result.filePaths[0], modelId);
   });
-  handle('library-link-archive', async (id, modelId) => library.linkArchive(id, modelId));
+  handle('library-link-archive', async (id, modelId, mode) => library.linkArchive(id, modelId, mode));
   handle('library-reveal', async (kind, id) => {
     const target = kind === 'model' ? library.model(id).path : library.archivePath(id);
     await fs.access(target);

@@ -99,3 +99,37 @@
 .lora-directory-settings summary { cursor:pointer; font-size:12px; color:#adc7eb; padding:8px 0; }
 .lora-directory-settings .repository-directories { margin-top:8px; }
 .lora-manager .lora-management-workspace { flex:1 0 360px; }
+
+.lora-catalog .repository-header { align-items:flex-start; }
+.lora-catalog .repository-header > div:first-child { min-width:0; }
+.lora-catalog .repository-actions, .catalog-location { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.catalog-location p { overflow-wrap:anywhere; user-select:text; }
+.catalog-location p:empty { display:none; }
+.catalog-tabs { display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--glass-border); }
+.catalog-tabs button { padding:8px 12px; color:var(--text-secondary); border-bottom:2px solid transparent; }
+.catalog-tabs button[aria-current="page"] { color:var(--text-primary); border-bottom-color:var(--accent-color); }
+.catalog-tabs span { margin-left:4px; color:var(--text-secondary); font-size:11px; }
+.catalog-tabs .catalog-review-link { color:#f0be80; }
+.catalog-list-count { font-size:11px; color:var(--text-secondary); padding:8px 12px; border-bottom:1px solid var(--glass-border); }
+.lora-catalog .model-row { gap:4px; padding:10px 12px; }
+.lora-catalog .model-row-heading { align-items:flex-start; }
+.lora-catalog .model-row small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+.lora-catalog .model-detail { width:50%; min-width:260px; }
+.catalog-detail-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:6px; }
+.catalog-detail-heading h2 { min-width:0; line-height:1.35; }
+.catalog-text-button { font-size:12px; color:#a8cbff; }
+.catalog-detail-heading .catalog-text-button { flex-shrink:0; }
+.catalog-card { display:grid; gap:6px; padding:10px; margin-bottom:8px; border:1px solid var(--glass-border); border-radius:8px; background:#ffffff04; }
+.catalog-card-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.catalog-card strong, .catalog-card small, .catalog-option { overflow-wrap:anywhere; }
+.catalog-card strong { font-size:13px; }
+.catalog-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.catalog-actions button { font-size:12px; }
+.catalog-actions button:not([class]) { color:#a8cbff; }
+.match-badge.review { color:#f0be80; background:#9463212b; }
+.catalog-picker { margin:14px 0; }
+.catalog-picker summary { cursor:pointer; color:#a8cbff; font-size:13px; }
+.catalog-picker input { width:100%; margin:8px 0; }
+.catalog-option { display:flex; flex-direction:column; padding:7px 8px; text-align:left; width:100%; border-bottom:1px solid var(--glass-border); }
+.catalog-option:hover { background:var(--chip-hover); }
+@media (max-width:1000px) { .lora-catalog .model-detail { width:100%; min-width:0; } }

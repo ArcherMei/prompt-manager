@@ -14,7 +14,7 @@ function PromptDetails({ prompt, categories }) {
   return <div className="prompt-fields"><strong>{promptTitle(prompt)}</strong><small>所属分类：{categoryPath(prompt.categoryId, categories)}</small>{Object.entries(fieldLabels).map(([key, label]) => <div key={key}><small>{label}</small><div>{prompt[key] || '（未填写）'}</div></div>)}</div>;
 }
 
-export default function LoraManager({ prompts, categories }) {
+export default function LoraManager({ prompts, categories, onBrowse }) {
   const api = window.api?.library;
   const [library, setLibrary] = useState({});
   const [inventory, setInventory] = useState({ files: [], directory: '', warnings: [] });
@@ -83,7 +83,7 @@ export default function LoraManager({ prompts, categories }) {
   const rows = comparison?.rows.filter(r => r.side === copySide) || [];
   const selectable = rows.filter(r => r.state === 'missing');
   return <section className="repository lora-manager">
-    <header className="repository-header"><div><h1>LoRA 文件管理</h1><p>两个文件夹之间复制模型；模型与 Prompt 之间建立关联。这是两种独立操作。</p></div><button className="btn-primary" disabled={busy || !api} onClick={() => run(() => api.exportZip())}>导出仓库全部文件 ZIP</button></header>
+    <header className="repository-header"><div><h1>LoRA 文件管理</h1><p>核对和复制模型文件，管理模型与 Prompt 的关联。</p></div><div className="repository-actions"><button className="btn-secondary" onClick={onBrowse}>浏览模型与 HTML</button><button className="btn-primary" disabled={busy || !api} onClick={() => run(() => api.exportZip())}>导出仓库全部文件 ZIP</button></div></header>
     <details className="lora-directory-settings"><summary>文件夹设置：LoRA 仓库（模型 + HTML） / ComfyUI（仅模型）{!library.deploymentDirectory && " · 请先设置 ComfyUI 文件夹"}</summary><div className="repository-directories">{['storage', 'deployment'].map(kind => <div key={kind}><strong>{sideLabel(kind)}</strong><p>{library[kind === 'storage' ? 'storageDirectory' : 'deploymentDirectory'] || '尚未选择'}</p><small>{kind === 'storage' ? '存放模型和 HTML 使用说明；新增文件放在同一层。ZIP 导出这个文件夹的全部内容（含子文件夹）。' : 'ComfyUI 生成图片时读取模型的位置，通常是 ComfyUI/models/loras；包含所有子文件夹，复制时只放模型。'}</small><button disabled={busy || !api} onClick={() => run(() => chooseDirectory(kind), `已读取${sideLabel(kind)}。选择文件夹不会搬移已有文件。`)}>选择{sideLabel(kind)}</button></div>)}</div></details>
     <p className="detail-hint">选择文件夹只读取原有文件，不自动搬家。ZIP 请保存到 LoRA 仓库文件夹之外，并使用新的文件名。</p>
     <nav className="repository-actions"><button className={tab === 'match' ? 'btn-primary' : 'btn-secondary'} onClick={() => setTab('match')}>模型关联 Prompt</button><button className={tab === 'compare' ? 'btn-primary' : 'btn-secondary'} onClick={() => setTab('compare')}>两个文件夹核对 / 复制</button><button className={tab === 'cleanup' ? 'btn-primary' : 'btn-secondary'} onClick={() => setTab('cleanup')}>旧版编号文件夹整理</button></nav>

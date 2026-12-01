@@ -3,13 +3,35 @@ import { scanModels } from './inventory.js';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
+import { Buffer } from 'node:buffer';
 import { hashFile, inside, copyHtml, compareFolders, copyCompared, exportWarehouse } from './folder-tools.js';
+import { matchArchives } from './archive-match.js';
 
 const modelExtensions = new Set(['.safetensors', '.ckpt', '.pt', '.pth', '.bin', '.gguf']);
+const htmlEntities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+async function readArchiveTitle(file) {
+  const handle = await fs.open(file, 'r');
+  try {
+    const buffer = Buffer.alloc(128 * 1024);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const title = buffer.toString('utf8', 0, bytesRead).match(/<title\b[^>]*>([^<]{1,2000})<\/title\s*>/i)?.[1];
+    return title?.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, value) => {
+      if (!value.startsWith('#')) return htmlEntities[value.toLowerCase()] ?? entity;
+      const hexadecimal = value[1].toLowerCase() === 'x';
+      const code = Number.parseInt(value.slice(hexadecimal ? 2 : 1), hexadecimal ? 16 : 10);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    }).replace(/\s+/g, ' ').trim();
+  } finally {
+    await handle.close();
+  }
+}
+
 export class Library {
   constructor(root) {
     this.root = root;
     this.dbPath = path.join(root, 'library.json');
+    this.archiveTitles = new Map();
     this.data = { models: [], archives: [], inventoryLinks: {}, inventoryDirectory: null, storageDirectory: path.join(root, 'files'), deploymentDirectory: null };
   }
 
@@ -39,13 +61,32 @@ export class Library {
   }
 
   async list() {
+    const root = this.data.storageDirectory;
+    const models = await Promise.all(this.data.models.filter(model => inside(root, model.path)).map(async model => ({
+      ...model,
+      fileName: model.fileName || path.basename(model.path),
+      name: model.name || path.parse(model.path).name,
+      relativePath: path.relative(root, model.path),
+      missing: !(await fs.lstat(model.path).catch(() => null))?.isFile(),
+    })));
+    models.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }) || a.relativePath.localeCompare(b.relativePath));
+    const archives = await Promise.all(this.data.archives.filter(archive => inside(root, archive.path || this.archivePath(archive.id))).map(async archive => {
+      const file = archive.path || this.archivePath(archive.id);
+      const stat = await fs.lstat(file).catch(() => null);
+      const record = { ...archive, title: archive.title || path.parse(file).name, path: file, relativePath: path.relative(root, file), missing: !stat?.isFile() };
+      if (record.missing) return record;
+      const stamp = `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+      let cached = this.archiveTitles.get(file);
+      if (cached?.stamp !== stamp) {
+        cached = { stamp, title: await readArchiveTitle(file).catch(() => null) };
+        this.archiveTitles.set(file, cached);
+      }
+      return { ...record, title: cached.title || record.title };
+    }));
     return {
       ...this.data,
-      archives: this.data.archives.filter(a => inside(this.data.storageDirectory, a.path || this.archivePath(a.id))),
-      models: await Promise.all(this.data.models.filter(m => inside(this.data.storageDirectory, m.path)).map(async model => {
-        try { await fs.access(model.path); return { ...model, missing: false }; }
-        catch { return { ...model, missing: true }; }
-      })),
+      models,
+      archives: matchArchives(archives, models).sort((a, b) => a.title.localeCompare(b.title, 'zh-CN', { numeric: true }) || a.relativePath.localeCompare(b.relativePath)),
     };
   }
 
@@ -73,17 +114,18 @@ export class Library {
     const inventory = await scanModels(this.data.storageDirectory);
     const models = [...this.data.models];
     const archives = [...this.data.archives];
+    const modelPaths = new Set(models.map(model => model.path));
+    const archivePaths = new Set(archives.map(archive => archive.path || this.archivePath(archive.id)));
     for (const file of inventory.files) {
-      if (!models.some(m => m.path === file.path)) models.push({ ...file, id: randomUUID(), aliases: [], createdAt: new Date().toISOString() });
+      if (!modelPaths.has(file.path)) models.push({ ...file, id: randomUUID(), aliases: [], createdAt: new Date().toISOString() });
     }
     async function visit(folder) {
       for (const entry of await fs.readdir(folder, { withFileTypes: true })) {
         const file = path.join(folder, entry.name);
         if (entry.isSymbolicLink()) continue;
         if (entry.isDirectory()) await visit(file);
-        else if (entry.isFile() && /\.html?$/i.test(entry.name) && !archives.some(a => a.path === file)) {
-          const candidates = models.filter(m => path.dirname(m.path) === folder && path.parse(m.fileName).name.toLowerCase() === path.parse(entry.name).name.toLowerCase());
-          archives.push({ id: randomUUID(), path: file, fileName: entry.name, title: path.parse(entry.name).name, modelId: candidates.length === 1 ? candidates[0].id : null, createdAt: new Date().toISOString() });
+        else if (entry.isFile() && /\.html?$/i.test(entry.name) && !archivePaths.has(file)) {
+          archives.push({ id: randomUUID(), path: file, fileName: entry.name, title: path.parse(entry.name).name, modelId: null, createdAt: new Date().toISOString() });
         }
       }
     }
@@ -118,7 +160,14 @@ export class Library {
       return managed ? { ...file, name: managed.name, aliases: managed.aliases } : file;
     });
     inventory.side = side;
-    inventory.files = inventory.files.map(file => ({ ...file, htmlPaths: this.data.archives.filter(a => this.data.models.some(m => m.id === a.modelId && m.path === file.path)).map(a => a.path) }));
+    if (side === 'storage') {
+      const { models, archives } = await this.list();
+      const ids = new Map(models.map(model => [model.path, model.id]));
+      inventory.files = inventory.files.map(file => ({
+        ...file,
+        htmlPaths: archives.filter(archive => !archive.missing && archive.modelId === ids.get(file.path)).map(archive => archive.path),
+      }));
+    }
     this.inventory = inventory;
     return inventory;
   }
@@ -199,15 +248,16 @@ export class Library {
   }
 
   async importArchive(source, modelId = null) {
-    if (modelId) this.model(modelId);
     if (!/\.html?$/i.test(source) || !(await fs.lstat(source)).isFile()) throw new Error('请选择 HTML 文件');
-    const id = randomUUID();
-    const model = modelId ? this.model(modelId) : null;
-    const directory = model ? path.dirname(model.path) : this.data.storageDirectory;
-    const { target, created } = await copyHtml(source, directory);
+    if (modelId) await this.checkArchiveModel(modelId);
+    const root = this.data.storageDirectory;
+    const real = await fs.realpath(source);
+    const { target, created } = inside(root, real) ? { target: real, created: [] } : await copyHtml(real, root);
     try {
-      const existing = this.data.archives.find(a => a.path === target);
-      const archive = { id: existing?.id || id, title: path.parse(source).name, fileName: path.basename(source), path: target, modelId, createdAt: existing?.createdAt || new Date().toISOString() };
+      const existing = this.data.archives.find(a => (a.path || this.archivePath(a.id)) === target);
+      if (existing && !modelId) return;
+      const archive = { id: existing?.id || randomUUID(), title: path.parse(target).name, fileName: path.basename(target), path: target, modelId, createdAt: existing?.createdAt || new Date().toISOString() };
+      if (modelId) archive.linkMode = 'manual';
       await this.commit({ ...this.data, archives: [...this.data.archives.filter(a => a.id !== archive.id), archive] });
     } catch (error) {
       for (const item of created.reverse()) await fs.rm(item, { recursive: true, force: true });
@@ -215,26 +265,29 @@ export class Library {
     }
   }
 
-  async linkArchive(id, modelId) {
-    if (modelId) this.model(modelId);
-    const archive = this.data.archives.find(item => item.id === id);
-    if (!archive) throw new Error('找不到网页存档');
-    const directory = modelId ? path.dirname(this.model(modelId).path) : this.data.storageDirectory;
-    const { target, created } = await copyHtml(this.archivePath(id), directory);
-    try {
-      await this.commit({ ...this.data, archives: this.data.archives.map(a => a.id === id ? { ...a, modelId: modelId || null, path: target } : a) });
-    } catch (error) { for (const item of created.reverse()) await fs.rm(item, { recursive: true, force: true }); throw error; }
+  async checkArchiveModel(modelId) {
+    const file = this.model(modelId).path;
+    if (!inside(this.data.storageDirectory, file) || !(await fs.lstat(file).catch(() => null))?.isFile()) throw new Error('请从当前 LoRA 仓库选择仍在磁盘上的模型');
+  }
+
+  async linkArchive(id, modelId, mode = 'manual') {
+    if (!['manual', 'auto'].includes(mode) || (mode === 'auto' && modelId)) throw new Error('无效的网页配对操作');
+    if (modelId) await this.checkArchiveModel(modelId);
+    const file = this.archivePath(id);
+    if (!inside(this.data.storageDirectory, file) || !(await fs.lstat(file).catch(() => null))?.isFile()) throw new Error('找不到当前仓库中的网页文件');
+    const archives = this.data.archives.map(archive => archive.id === id ? { ...archive, modelId: modelId || null, linkMode: mode } : archive);
+    await this.commit({ ...this.data, archives });
   }
 
   async cleanupPreview() {
     const root = this.data.storageDirectory;
     const items = [];
     for (const model of this.data.models) {
-      if (path.dirname(model.path) === path.join(root, model.id)) items.push({ kind: 'model', id: model.id, source: model.path, target: path.join(root, model.fileName) });
+      if (path.dirname(model.path) === path.join(root, model.id) && (await fs.lstat(model.path).catch(() => null))?.isFile()) items.push({ kind: 'model', id: model.id, source: model.path, target: path.join(root, model.fileName) });
     }
     for (const archive of this.data.archives) {
       const source = this.archivePath(archive.id);
-      if (inside(root, source) && path.basename(path.dirname(source)).startsWith(`html-${archive.id}`)) {
+      if (inside(root, source) && path.basename(path.dirname(source)).startsWith(`html-${archive.id}`) && (await fs.lstat(source).catch(() => null))?.isFile()) {
         const model = this.data.models.find(m => m.id === archive.modelId);
         const planned = items.find(i => i.id === model?.id);
         const directory = planned ? root : model ? path.dirname(model.path) : root;

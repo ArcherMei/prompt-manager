@@ -14,7 +14,7 @@ A local desktop app for organizing Prompt / Tag records, linking them to LoRA fi
 - Manage two explicit folders: a **LoRA repository** containing models and HTML guides, and a **ComfyUI LoRA folder** containing models used for inference.
 - Scan nested folders, compare model contents, and copy selected missing models in either direction. Different contents with the same filename are reported, not overwritten.
 - Match filenames against **Main Note**, **Complex LoRA Tag**, prompt text and Sub-Note. See the matching field, or link records using a button or drag and drop.
-- Store newly imported models and HTML at the same folder level. Preview a proposed cleanup before reorganizing legacy numbered folders.
+- Browse models and HTML guides in one searchable catalog. Review scored pair suggestions and link files in place. New external imports go to the repository root.
 - View HTML guides offline and export the whole repository, including HTML resources and subfolders, as a ZIP.
 - Select a newer local EXE / DMG in the software update screen.
 

@@ -73,7 +73,7 @@ test('existing repository is indexed in place and new model / HTML imports are f
   const library = new Library(path.join(root, 'db')); await library.load();
   await library.setDirectory('storage', storage);
   assert.equal(library.data.models[0].path, path.join(storage, 'cat.pt'));
-  assert.equal(library.data.archives[0].modelId, library.data.models[0].id);
+  assert.equal((await library.list()).archives[0].modelId, library.data.models[0].id);
   await fs.writeFile(path.join(root, 'new.pt'), 'new');
   await fs.writeFile(path.join(root, 'usage.html'), 'usage');
   await library.importModels([path.join(root, 'new.pt')]);
