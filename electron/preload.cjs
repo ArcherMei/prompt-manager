@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('api', {
     importModels: (folder) => ipcRenderer.invoke('library-import-models', folder),
     rename: (id, name) => ipcRenderer.invoke('library-rename', id, name),
     importArchive: (modelId) => ipcRenderer.invoke('library-import-archive', modelId),
-    linkArchive: (id, modelId) => ipcRenderer.invoke('library-link-archive', id, modelId),
+    linkArchive: (id, modelId, mode) => ipcRenderer.invoke('library-link-archive', id, modelId, mode),
     reveal: (kind, id) => ipcRenderer.invoke('library-reveal', kind, id),
     preview: (id) => ipcRenderer.invoke('library-preview', id),
   },

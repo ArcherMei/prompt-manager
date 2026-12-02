@@ -298,7 +298,7 @@ function App() {
         onSetWallpaperBlur={(val) => saveData({ ...data, wallpaperBlur: val })}
       />
       <div className="main-content">
-        {view === 'updates' ? <Updates /> : view === 'lora-manager' ? <LoraManager prompts={data.prompts} categories={data.categories} /> : view !== 'prompts' ? <Repository onManage={() => setView('lora-manager')} key={view} view={view} prompts={data.prompts} categories={data.categories} selectedPrompts={selectedPrompts} onToggleSelection={togglePromptSelection} onOpenPrompt={(prompt) => { setActiveCategory(prompt.categoryId); setView('prompts'); }} /> : (
+        {view === 'updates' ? <Updates /> : view === 'lora-manager' ? <LoraManager prompts={data.prompts} categories={data.categories} onBrowse={() => setView('repository')} /> : view !== 'prompts' ? <Repository onManage={() => setView('lora-manager')} onBrowse={setView} view={view} prompts={data.prompts} categories={data.categories} selectedPrompts={selectedPrompts} onToggleSelection={togglePromptSelection} onOpenPrompt={(prompt) => { setActiveCategory(prompt.categoryId); setView('prompts'); }} /> : (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <PromptGrid 
             categoryName={breadcrumbName}
